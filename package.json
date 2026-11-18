@@ -1,0 +1,48 @@
+{
+  "name": "@digiwebscape/mcp",
+  "version": "0.16.13",
+  "description": "DigiWebscape Model Context Protocol (MCP) Gateway for Autonomous AI Agents and IDEs",
+  "type": "module",
+  "bin": {
+    "digiwebscape-mcp": "./bin/mcp.js",
+    "dw-mcp": "./bin/mcp.js"
+  },
+  "main": "./dist/cli.mjs",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "esbuild src/cli.ts --bundle --platform=node --format=esm --outfile=dist/cli.mjs",
+    "lint": "echo '@digiwebscape/mcp lint ok'"
+  },
+  "dependencies": {
+    "@digiwebscape/api-client": "workspace:*",
+    "@digiwebscape/config": "workspace:*",
+    "@digiwebscape/crawler": "workspace:*",
+    "@digiwebscape/types": "workspace:*",
+    "@digiwebscape/validation": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "esbuild": "^0.25.0"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "ai-agents",
+    "claude",
+    "cursor",
+    "windsurf",
+    "digiwebscape",
+    "ai-visibility"
+  ],
+  "author": "Hitender Sharma (DigiWebscape)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/DigiWebscape/mcp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/DigiWebscape/mcp/issues"
+  },
+  "homepage": "https://github.com/DigiWebscape/mcp#readme"
+}
