@@ -1,6 +1,6 @@
 /**
  * DigiWebscape MCP Tool — audit_visibility
- * Conforms to ADR-009, ADR-010, and AGENTS.md Mandates 1, 2, 7 & 8.
+ * Conforms to DigiWebscape Sovereign Architecture & Security Standards.
  */
 
 import type { McpToolDefinition, McpToolHandler, McpToolResult } from '../types.js';

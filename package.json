@@ -1,14 +1,21 @@
 {
   "name": "@digiwebscape/mcp",
-  "version": "0.16.13",
+  "version": "0.16.15",
   "description": "DigiWebscape Model Context Protocol (MCP) Gateway for Autonomous AI Agents and IDEs",
   "type": "module",
   "bin": {
     "digiwebscape-mcp": "./bin/mcp.js",
     "dw-mcp": "./bin/mcp.js"
   },
-  "main": "./dist/cli.mjs",
-  "types": "./dist/index.d.ts",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "esbuild src/cli.ts --bundle --platform=node --format=esm --outfile=dist/cli.mjs",

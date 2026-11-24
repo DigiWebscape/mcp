@@ -8,7 +8,7 @@ var __export = (target, all) => {
 import { pathToFileURL } from "node:url";
 
 // ../config/src/constants.ts
-var APP_VERSION = "0.16.13";
+var APP_VERSION = "0.16.15";
 
 // ../config/src/features.ts
 var FEATURE_DEFINITIONS = [
@@ -14099,8 +14099,8 @@ function registry() {
 var globalRegistry = globalThis.__zod_globalRegistry;
 
 // ../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/compile.js
-var INVALID = /* @__PURE__ */ Symbol.for("zod.compile.invalid");
-var FALLBACK_FLAG = /* @__PURE__ */ Symbol.for("zod.compile.fallback");
+var INVALID = Symbol.for("zod.compile.invalid");
+var FALLBACK_FLAG = Symbol.for("zod.compile.fallback");
 var ZodCompileAsyncError = class extends Error {
   constructor(message = "z.compile does not support async refinements, transforms, or checks") {
     super(message);
@@ -17888,7 +17888,7 @@ var nonoptionalProcessor = (schema, ctx, _json, params) => {
   const seen = ctx.seen.get(schema);
   seen.ref = def.innerType;
 };
-var UNREPRESENTABLE_DEFAULT = /* @__PURE__ */ Symbol();
+var UNREPRESENTABLE_DEFAULT = Symbol();
 function serializeDefaultValue(value, schema, ctx, json2, params) {
   let unrepresentable = false;
   const serialized = JSON.stringify(value, (_, val) => {
@@ -20652,7 +20652,7 @@ function fromJSONSchema(schema, params) {
 }
 
 // ../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/visit.js
-var RESOLVING = /* @__PURE__ */ Symbol("z.visit/resolving");
+var RESOLVING = Symbol("z.visit/resolving");
 function visit(schema, fnOrHandlers) {
   const fn = typeof fnOrHandlers === "function" ? fnOrHandlers : (node2, rewritten) => {
     const h = fnOrHandlers[node2._zod.def.type];
@@ -21301,10 +21301,6 @@ var ApiError = class extends Error {
     this.details = details;
     this.name = "ApiError";
   }
-  code;
-  status;
-  requestId;
-  details;
 };
 var ApiClient = class {
   baseUrl;
@@ -21329,6 +21325,24 @@ var ApiClient = class {
   }
   getActiveOrganizationId() {
     return this.activeOrganizationId;
+  }
+  getBaseUrl() {
+    return this.baseUrl;
+  }
+  /**
+   * Resolves a media asset URL (e.g. /v1/studio/assets/:hash) against the API base URL.
+   * If the URL is already absolute (http://, https://, data:), it is returned untouched.
+   */
+  resolveAssetUrl(url2) {
+    if (!url2) return "";
+    if (url2.startsWith("data:") || url2.startsWith("http://") || url2.startsWith("https://")) {
+      return url2;
+    }
+    const cleanPath = url2.startsWith("/") ? url2 : `/${url2}`;
+    if (this.baseUrl) {
+      return `${this.baseUrl}${cleanPath}`;
+    }
+    return cleanPath;
   }
   async request(path, init) {
     const url2 = `${this.baseUrl}${path.startsWith("/") ? path : `/${path}`}`;
@@ -21829,6 +21843,18 @@ var ApiClient = class {
     );
     return res.data;
   }
+  async activateEvaluationPass(orgId) {
+    const targetOrg = orgId || this.activeOrganizationId;
+    const res = await this.request(
+      "/v1/billing/activate-trial",
+      {
+        method: "POST",
+        body: JSON.stringify({ organization_id: targetOrg }),
+        headers: targetOrg ? { "x-organization-id": targetOrg } : void 0
+      }
+    );
+    return res.data;
+  }
   async mockActivatePlan(organizationId, planId, status = "active") {
     const res = await this.request(
       "/v1/billing/mock-activate",
@@ -22040,9 +22066,31 @@ var ApiClient = class {
     });
     return res.data;
   }
-  async getStudioAnalytics(slug, range = "7d", orgId) {
-    const targetOrg = orgId || this.activeOrganizationId;
+  async getStudioManifest(params) {
+    const query = new URLSearchParams();
+    if (params?.domain) query.set("domain", params.domain);
+    if (params?.brand) query.set("brand", params.brand);
+    if (params?.slug) query.set("slug", params.slug);
+    const queryString = query.toString();
+    const path = `/v1/studio/manifest${queryString ? `?${queryString}` : ""}`;
+    const res = await this.request(path, { method: "GET" });
+    return res.data;
+  }
+  async getStudioAnalytics(slug, rangeOrOptions, orgId) {
+    let range = "7d";
+    let blockIds;
+    let targetOrg = orgId || this.activeOrganizationId;
+    if (typeof rangeOrOptions === "object" && rangeOrOptions !== null) {
+      if (rangeOrOptions.range) range = rangeOrOptions.range;
+      if (rangeOrOptions.blockIds) blockIds = rangeOrOptions.blockIds;
+      if (rangeOrOptions.orgId) targetOrg = rangeOrOptions.orgId;
+    } else if (typeof rangeOrOptions === "string") {
+      range = rangeOrOptions;
+    }
     const query = new URLSearchParams({ slug, range });
+    if (blockIds && blockIds.length > 0) {
+      query.set("blockIds", blockIds.join(","));
+    }
     if (targetOrg) query.set("tenantId", targetOrg);
     const res = await this.request(
       `/v1/studio/analytics?${query.toString()}`,
@@ -22056,6 +22104,36 @@ var ApiClient = class {
     return this.request("/v1/studio/assets/upload", {
       method: "POST",
       body: JSON.stringify(payload)
+    });
+  }
+  // ─────────────────────────────────────────────────────────────────
+  // Agent Transaction Protocol (ATP/1.0) & Commerce
+  // ─────────────────────────────────────────────────────────────────
+  async getAtpInventory(sku, headersInit) {
+    const path = sku ? `/v1/atp/catalog/inventory?sku=${encodeURIComponent(sku)}` : "/v1/atp/catalog/inventory";
+    return this.request(path, {
+      method: "GET",
+      headers: headersInit
+    });
+  }
+  async reserveAtpOrder(input2, headersInit) {
+    return this.request("/v1/atp/orders/reserve", {
+      method: "POST",
+      headers: headersInit,
+      body: JSON.stringify(input2)
+    });
+  }
+  async getAtpReservation(reservationId, headersInit) {
+    return this.request(`/v1/atp/orders/reserve/${encodeURIComponent(reservationId)}`, {
+      method: "GET",
+      headers: headersInit
+    });
+  }
+  async createCommerceCheckoutSession(input2, headersInit) {
+    return this.request("/v1/commerce/checkout/session", {
+      method: "POST",
+      headers: headersInit,
+      body: JSON.stringify(input2)
     });
   }
   // ─────────────────────────────────────────────────────────────────

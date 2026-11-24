@@ -1,6 +1,6 @@
 /**
  * DigiWebscape Platform MCP Tool — atp_product_query
- * Conforms to ADR-009, ADR-012, ADR-045, and AGENTS.md Mandates 1, 2, 7 & 10.
+ * Conforms to DigiWebscape Sovereign Architecture & Security Standards.
  * Canonical implementation of Agent Transaction Protocol (ATP/1.0).
  */
 
