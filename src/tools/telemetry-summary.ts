@@ -1,6 +1,6 @@
 /**
  * DigiWebscape MCP Tool — get_telemetry_summary
- * Conforms to ADR-009, ADR-014, and AGENTS.md Mandates 1, 2, 7 & 8.
+ * Conforms to DigiWebscape Sovereign Architecture & Security Standards.
  */
 
 import type { McpToolDefinition, McpToolHandler, McpToolResult } from '../types.js';

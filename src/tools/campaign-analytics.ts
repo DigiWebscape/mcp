@@ -1,6 +1,6 @@
 /**
  * DigiWebscape MCP Tool — get_campaign_analytics
- * Conforms to ADR-017, ADR-018, and AGENTS.md Mandates 1, 2, 7 & 8.
+ * Conforms to DigiWebscape Sovereign Architecture & Security Standards.
  */
 
 import type { McpToolDefinition, McpToolHandler, McpToolResult } from '../types.js';
