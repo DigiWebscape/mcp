@@ -8,7 +8,7 @@ var __export = (target, all) => {
 import { pathToFileURL } from "node:url";
 
 // ../config/src/constants.ts
-var APP_VERSION = "0.16.15";
+var APP_VERSION = "0.16.16";
 
 // ../config/src/features.ts
 var FEATURE_DEFINITIONS = [
@@ -125,7 +125,7 @@ var FEATURE_DEFINITIONS = [
   {
     id: "visibility-neural-cache",
     product: "visibility",
-    name: "Neural Response Cache\u2122",
+    name: "Neural Response Cache",
     status: "live",
     phase: 2,
     badgeText: "Live",
@@ -20933,13 +20933,6 @@ var UpdateOrganizationSchema = external_exports.object({
   name: external_exports.string().trim().min(2, "Organization name must be at least 2 characters").max(64, "Organization name cannot exceed 64 characters").optional(),
   slug: SlugSchema.optional()
 });
-var InviteMemberSchema = external_exports.object({
-  email: EmailSchema,
-  role: RoleEnum
-});
-var UpdateMemberRoleSchema = external_exports.object({
-  role: RoleEnum
-});
 var ProjectProductEnum = external_exports.enum([
   "ai_visibility",
   "private_insights",
@@ -20947,6 +20940,21 @@ var ProjectProductEnum = external_exports.enum([
   "commerce",
   "sovereign_edge_mesh"
 ]);
+var ProductScopesSchema = external_exports.array(ProjectProductEnum).min(1).nullable().optional();
+var InviteMemberSchema = external_exports.object({
+  email: EmailSchema,
+  role: RoleEnum,
+  product_scopes: ProductScopesSchema,
+  hide_docs: external_exports.boolean().optional()
+});
+var UpdateMemberRoleSchema = external_exports.object({
+  role: RoleEnum.optional(),
+  product_scopes: ProductScopesSchema,
+  hide_docs: external_exports.boolean().optional()
+}).refine(
+  (data) => data.role !== void 0 || data.product_scopes !== void 0 || data.hide_docs !== void 0,
+  { message: "At least one of role, product_scopes, or hide_docs is required" }
+);
 var CreateProjectSchema = external_exports.object({
   name: external_exports.string().trim().min(2, "Project name must be at least 2 characters").max(64, "Project name cannot exceed 64 characters"),
   slug: SlugSchema.optional(),
@@ -21139,12 +21147,15 @@ var atpInventoryQuerySchema = external_exports.object({
   sku: external_exports.string().optional(),
   currency: external_exports.string().default("USD").optional(),
   projectId: external_exports.string().optional(),
+  project_id: external_exports.string().optional(),
   domain: external_exports.string().optional()
 });
 var atpReserveSchema = external_exports.object({
   sku: external_exports.string().min(1, "SKU is required"),
   quantity: external_exports.number().int().positive("Quantity must be a positive integer").default(1),
   currency: external_exports.string().default("USD").optional(),
+  projectId: external_exports.string().optional(),
+  project_id: external_exports.string().optional(),
   agent_id: external_exports.string().max(128).optional(),
   agent_name: external_exports.string().max(128).optional(),
   buyer_reference: external_exports.string().max(128).optional(),
@@ -21870,6 +21881,21 @@ var ApiClient = class {
     );
     return res.data;
   }
+  async switchPlan(organizationId, planId) {
+    const res = await this.request(
+      "/v1/billing/switch-plan",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          organization_id: organizationId,
+          plan_id: planId,
+          status: "active"
+        }),
+        headers: { "x-organization-id": organizationId }
+      }
+    );
+    return res.data;
+  }
   // =========================================================================
   // Private Insights & Analytics API
   // =========================================================================
@@ -22105,6 +22131,19 @@ var ApiClient = class {
       method: "POST",
       body: JSON.stringify(payload)
     });
+  }
+  async listStudioTemplates(params) {
+    const query = new URLSearchParams();
+    const targetOrg = params?.orgId || this.activeOrganizationId;
+    if (targetOrg) query.set("tenantId", targetOrg);
+    if (params?.projectId) query.set("projectId", params.projectId);
+    if (params?.surface) query.set("surface", params.surface);
+    const qs = query.toString();
+    const res = await this.request(
+      qs ? `/v1/studio/templates?${qs}` : "/v1/studio/templates",
+      { method: "GET" }
+    );
+    return res.data?.templates || [];
   }
   // ─────────────────────────────────────────────────────────────────
   // Agent Transaction Protocol (ATP/1.0) & Commerce
