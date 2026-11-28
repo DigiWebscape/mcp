@@ -1,6 +1,6 @@
 {
   "name": "@digiwebscape/mcp",
-  "version": "0.16.15",
+  "version": "0.16.17",
   "description": "DigiWebscape Model Context Protocol (MCP) Gateway for Autonomous AI Agents and IDEs",
   "type": "module",
   "bin": {
