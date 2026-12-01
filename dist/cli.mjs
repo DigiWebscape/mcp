@@ -8,7 +8,7 @@ var __export = (target, all) => {
 import { pathToFileURL } from "node:url";
 
 // ../config/src/constants.ts
-var APP_VERSION = "0.16.16";
+var APP_VERSION = "0.16.18";
 
 // ../config/src/features.ts
 var FEATURE_DEFINITIONS = [
@@ -531,92 +531,145 @@ function validateSafeUrl(urlString) {
 }
 
 // ../crawler/src/robots.ts
-function parseRobotsTxt(content) {
-  const lines = content.split(/\r?\n/);
-  let currentUserAgent = "";
-  const rulesByUserAgent = {};
-  const sitemaps = [];
-  for (const rawLine of lines) {
-    const line = rawLine.split("#")[0]?.trim();
-    if (!line) continue;
-    const colonIdx = line.indexOf(":");
-    if (colonIdx === -1) continue;
-    const directive = line.slice(0, colonIdx).trim().toLowerCase();
-    const value = line.slice(colonIdx + 1).trim();
-    if (directive === "user-agent") {
-      currentUserAgent = value.toLowerCase();
-      if (!rulesByUserAgent[currentUserAgent]) {
-        rulesByUserAgent[currentUserAgent] = { allow: [], disallow: [] };
-      }
-    } else if (directive === "disallow" && currentUserAgent) {
-      if (rulesByUserAgent[currentUserAgent]) {
-        rulesByUserAgent[currentUserAgent].disallow.push(value);
-      }
-    } else if (directive === "allow" && currentUserAgent) {
-      if (rulesByUserAgent[currentUserAgent]) {
-        rulesByUserAgent[currentUserAgent].allow.push(value);
-      }
-    } else if (directive === "sitemap") {
-      if (value.startsWith("http://") || value.startsWith("https://")) {
-        sitemaps.push(value);
-      }
-    }
-  }
-  function isBotAllowed(botName) {
-    const specificRules = rulesByUserAgent[botName.toLowerCase()];
-    if (specificRules) {
-      const blocksAll = specificRules.disallow.some((d) => d === "/" || d === "/*");
-      const allowsAll = specificRules.allow.some((a) => a === "/" || a === "/*");
-      if (blocksAll && !allowsAll) return false;
-      return true;
-    }
-    const genericRules2 = rulesByUserAgent["*"];
-    if (genericRules2) {
-      const blocksAll = genericRules2.disallow.some((d) => d === "/" || d === "/*");
-      const allowsAll = genericRules2.allow.some((a) => a === "/" || a === "/*");
-      if (blocksAll && !allowsAll) return false;
-    }
-    return true;
-  }
-  const permissions = {
-    gptBot: isBotAllowed("gptbot"),
-    claudeBot: isBotAllowed("claudebot"),
-    perplexityBot: isBotAllowed("perplexitybot"),
-    googleExtended: isBotAllowed("google-extended")
-  };
-  function isExplicitlyBlocked(botName) {
-    const specificRules = rulesByUserAgent[botName.toLowerCase()];
-    if (specificRules) {
-      const blocksAll = specificRules.disallow.some((d) => d === "/" || d === "/*");
-      const allowsAll = specificRules.allow.some((a) => a === "/" || a === "/*");
-      if (blocksAll && !allowsAll) return true;
-    }
-    return false;
-  }
-  function isExplicitlyAllowed(botName) {
-    const specificRules = rulesByUserAgent[botName.toLowerCase()];
-    if (specificRules) {
-      return specificRules.allow.some((a) => a === "/" || a === "/*");
-    }
-    return false;
-  }
-  const genericRules = rulesByUserAgent["*"];
-  const wildcardBlocksAll = Boolean(
-    genericRules && genericRules.disallow.some((d) => d === "/" || d === "/*") && !genericRules.allow.some((a) => a === "/" || a === "/*")
+var BOT_USER_AGENTS = {
+  gptBot: "GPTBot",
+  claudeBot: "ClaudeBot",
+  perplexityBot: "PerplexityBot",
+  googleExtended: "Google-Extended"
+};
+function normalizePathForMatching(value) {
+  const encoded = value.replace(
+    /%[0-9a-f]{2}|[^%]+/gi,
+    (segment) => segment.startsWith("%") ? segment : encodeURI(segment)
   );
-  const digiwebscapeExplicitlyBlocked = isExplicitlyBlocked("digiwebscapeaudit") || isExplicitlyBlocked("digiwebscapebot");
-  const digiwebscapeExplicitlyAllowed = isExplicitlyAllowed("digiwebscapeaudit") || isExplicitlyAllowed("digiwebscapebot");
-  const digiwebscapeAllowed = !digiwebscapeExplicitlyBlocked && (!wildcardBlocksAll || digiwebscapeExplicitlyAllowed);
+  return encoded.replace(/%([0-9a-f]{2})/gi, (_escape, hex3) => {
+    const byte = Number.parseInt(hex3, 16);
+    const character = String.fromCharCode(byte);
+    return /^[A-Za-z0-9._~-]$/.test(character) ? character : `%${hex3.toUpperCase()}`;
+  });
+}
+function patternMatchLength(path, rawPattern) {
+  if (!rawPattern) return -1;
+  const endAnchored = rawPattern.endsWith("$");
+  const patternText = endAnchored ? rawPattern.slice(0, -1) : rawPattern;
+  if (!patternText) return -1;
+  const pattern = normalizePathForMatching(patternText);
+  const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
+  const regex = new RegExp(`^${escaped}${endAnchored ? "$" : ""}`);
+  return regex.test(path) ? new TextEncoder().encode(pattern).byteLength : -1;
+}
+function evaluateRules(path, rules) {
+  const normalizedPath = normalizePathForMatching(path || "/");
+  let longestAllow = -1;
+  let longestDisallow = -1;
+  for (const pattern of rules.allow) {
+    longestAllow = Math.max(longestAllow, patternMatchLength(normalizedPath, pattern));
+  }
+  for (const pattern of rules.disallow) {
+    longestDisallow = Math.max(longestDisallow, patternMatchLength(normalizedPath, pattern));
+  }
+  if (longestDisallow === -1) return true;
+  return longestAllow >= longestDisallow;
+}
+function parseRobotsTxt(content) {
+  const groups = [];
+  const sitemaps = [];
+  let currentGroup;
+  let currentGroupHasRules = false;
+  for (const rawLine of content.split(/\r\n?|\n/)) {
+    const line = rawLine.split("#", 1)[0]?.trim();
+    if (!line) continue;
+    const colonIndex = line.indexOf(":");
+    if (colonIndex === -1) continue;
+    const directive = line.slice(0, colonIndex).trim().toLowerCase();
+    const value = line.slice(colonIndex + 1).trim();
+    if (directive === "user-agent") {
+      if (!currentGroup || currentGroupHasRules) {
+        currentGroup = { userAgents: [], allow: [], disallow: [] };
+        groups.push(currentGroup);
+        currentGroupHasRules = false;
+      }
+      const userAgent = value.toLowerCase();
+      if (userAgent && !currentGroup.userAgents.includes(userAgent)) {
+        currentGroup.userAgents.push(userAgent);
+      }
+      continue;
+    }
+    if (directive === "sitemap") {
+      try {
+        const sitemap = new URL(value);
+        if (sitemap.protocol === "http:" || sitemap.protocol === "https:") {
+          sitemaps.push(sitemap.href);
+        }
+      } catch {
+      }
+      continue;
+    }
+    if (!currentGroup || directive !== "allow" && directive !== "disallow") continue;
+    currentGroupHasRules = true;
+    if (!value) continue;
+    if (directive === "allow") currentGroup.allow.push(value);
+    else currentGroup.disallow.push(value);
+  }
+  function selectRules(productToken) {
+    const token = productToken.toLowerCase();
+    const specificGroups = groups.map((group) => ({
+      group,
+      matches: group.userAgents.filter((agent) => agent !== "*" && token.includes(agent))
+    })).filter(({ matches }) => matches.length > 0);
+    if (specificGroups.length > 0) {
+      const mostSpecificLength = Math.max(
+        ...specificGroups.flatMap(({ matches }) => matches.map((agent) => agent.length))
+      );
+      const selectedGroups = specificGroups.filter(
+        ({ matches }) => matches.some((agent) => agent.length === mostSpecificLength)
+      );
+      return {
+        allow: selectedGroups.flatMap(({ group }) => group.allow),
+        disallow: selectedGroups.flatMap(({ group }) => group.disallow)
+      };
+    }
+    const wildcardGroups = groups.filter((group) => group.userAgents.includes("*"));
+    return {
+      allow: wildcardGroups.flatMap((group) => group.allow),
+      disallow: wildcardGroups.flatMap((group) => group.disallow)
+    };
+  }
+  const isBotAllowed = (productToken) => evaluateRules("/", selectRules(productToken));
+  const digiwebscapeRules = selectRules("DigiWebscapeAudit");
+  if (groups.some((group) => group.userAgents.some(
+    (agent) => agent !== "*" && "DigiWebscapeBot".toLowerCase().includes(agent)
+  ))) {
+    const botRules = selectRules("DigiWebscapeBot");
+    digiwebscapeRules.allow.push(...botRules.allow);
+    digiwebscapeRules.disallow.push(...botRules.disallow);
+  }
+  const wildcardRules = selectRulesWithoutSpecific("*");
+  function selectRulesWithoutSpecific(userAgent) {
+    const selected = groups.filter((group) => group.userAgents.includes(userAgent));
+    return {
+      allow: selected.flatMap((group) => group.allow),
+      disallow: selected.flatMap((group) => group.disallow)
+    };
+  }
   const disallowMap = {};
-  for (const [ua, r] of Object.entries(rulesByUserAgent)) {
-    disallowMap[ua] = r.disallow;
+  for (const group of groups) {
+    for (const userAgent of group.userAgents) {
+      disallowMap[userAgent] = [...disallowMap[userAgent] || [], ...group.disallow];
+    }
   }
   return {
-    permissions,
-    sitemaps,
+    permissions: {
+      gptBot: isBotAllowed(BOT_USER_AGENTS.gptBot),
+      claudeBot: isBotAllowed(BOT_USER_AGENTS.claudeBot),
+      perplexityBot: isBotAllowed(BOT_USER_AGENTS.perplexityBot),
+      googleExtended: isBotAllowed(BOT_USER_AGENTS.googleExtended)
+    },
+    sitemaps: [...new Set(sitemaps)],
     disallowRules: disallowMap,
-    digiwebscapeAllowed,
-    wildcardBlocksAll
+    digiwebscapeAllowed: evaluateRules("/", digiwebscapeRules),
+    wildcardBlocksAll: !evaluateRules("/", wildcardRules),
+    isPathAllowed: (path) => evaluateRules(path, digiwebscapeRules)
   };
 }
 
@@ -834,20 +887,18 @@ function parseAndAuditSchema(html) {
 
 // ../crawler/src/audit.ts
 var AUDIT_FETCH_HEADERS = {
-  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36 (compatible; DigiWebscapeAudit/1.0; +https://digiwebscape.com/bot)",
+  "User-Agent": "DigiWebscapeAudit/1.0 (+https://digiwebscape.com/bot; bot@digiwebscape.com)",
   Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,text/markdown;q=0.9,text/plain;q=0.8,*/*;q=0.7",
-  "Accept-Language": "en-US,en;q=0.9",
-  "sec-ch-ua": '"Chromium";v="128", "Not;A=Brand";v="24", "Google Chrome";v="128"',
-  "sec-ch-ua-mobile": "?0",
-  "sec-ch-ua-platform": '"Windows"',
-  "Sec-Fetch-Dest": "document",
-  "Sec-Fetch-Mode": "navigate",
-  "Sec-Fetch-Site": "none",
-  "Upgrade-Insecure-Requests": "1"
+  "Accept-Language": "en-US,en;q=0.9"
 };
 var REQUEST_TIMEOUT_MS = 5e3;
-var MAX_RESPONSE_BYTES = 512e3;
-var MAX_AUDIT_REQUESTS = 5;
+var MAX_ROBOTS_BYTES = 512e3;
+var MAX_AUDITED_RESPONSE_BYTES = 51200;
+var MAX_AUDIT_REQUESTS = 10;
+var MAX_REDIRECTS = 5;
+var MIN_REQUEST_INTERVAL_MS = 500;
+var ROBOTS_CACHE_TTL_MS = 60 * 60 * 1e3;
+var robotsCache = /* @__PURE__ */ new Map();
 var CrawlerRateLimitError = class extends Error {
   status;
   retryAfter;
@@ -858,10 +909,10 @@ var CrawlerRateLimitError = class extends Error {
     this.retryAfter = retryAfter;
   }
 };
-async function safeFetchWithTimeout(url2, fetchFn, headers = AUDIT_FETCH_HEADERS, timeoutMs = REQUEST_TIMEOUT_MS) {
+async function safeFetchWithTimeout(url2, fetchFn, headers = AUDIT_FETCH_HEADERS, timeoutMs = REQUEST_TIMEOUT_MS, beforeRequest = async () => {
+}, canFollowRedirect = () => true, maxResponseBytes = MAX_AUDITED_RESPONSE_BYTES) {
   let currentUrl = url2;
   let redirectCount = 0;
-  const maxRedirects = 3;
   while (true) {
     const validation = validateSafeUrl(currentUrl);
     if (!validation.safe) {
@@ -872,6 +923,7 @@ async function safeFetchWithTimeout(url2, fetchFn, headers = AUDIT_FETCH_HEADERS
       timer = setTimeout(() => reject(new Error(`Request timed out after ${timeoutMs}ms`)), timeoutMs);
     });
     try {
+      await beforeRequest();
       const fetchPromise = fetchFn(currentUrl, { headers, redirect: "manual" });
       const response = await Promise.race([fetchPromise, timeoutPromise]);
       if (response.status === 429 || response.status === 503) {
@@ -882,22 +934,57 @@ async function safeFetchWithTimeout(url2, fetchFn, headers = AUDIT_FETCH_HEADERS
         const location = response.headers?.get?.("location");
         if (location) {
           redirectCount++;
-          if (redirectCount > maxRedirects) {
-            throw new Error(`SSRF Guard: Exceeded maximum permitted redirects (${maxRedirects})`);
+          if (redirectCount > MAX_REDIRECTS) {
+            throw new Error(`Redirect limit exceeded (${MAX_REDIRECTS} redirects max)`);
           }
           const nextUrl = new URL(location, currentUrl).href;
           const redirectCheck = validateSafeUrl(nextUrl);
           if (!redirectCheck.safe) {
             throw new Error(`SSRF Guard: Insecure redirect target rejected (${redirectCheck.error || "Blocked redirect destination"})`);
           }
+          if (!canFollowRedirect(currentUrl, nextUrl)) {
+            throw new Error("Redirect not followed because the destination is outside the permitted crawl scope.");
+          }
           currentUrl = nextUrl;
           continue;
         }
       }
       const originalText = response.text.bind(response);
+      const bodyStream = response.body;
       response.text = async () => {
+        if (bodyStream && typeof bodyStream.getReader === "function") {
+          const reader = bodyStream.getReader();
+          const chunks = [];
+          let totalBytes = 0;
+          try {
+            while (totalBytes < maxResponseBytes) {
+              const { done, value } = await reader.read();
+              if (done || !value) break;
+              const remaining = maxResponseBytes - totalBytes;
+              if (value.byteLength > remaining) {
+                chunks.push(value.subarray(0, remaining));
+                totalBytes += remaining;
+                await reader.cancel().catch(() => {
+                });
+                break;
+              }
+              chunks.push(value);
+              totalBytes += value.byteLength;
+            }
+          } finally {
+            reader.releaseLock();
+          }
+          const combined = new Uint8Array(totalBytes);
+          let offset = 0;
+          for (const chunk of chunks) {
+            combined.set(chunk, offset);
+            offset += chunk.byteLength;
+          }
+          return new TextDecoder("utf-8", { fatal: false }).decode(combined);
+        }
         const content = await originalText();
-        return content.length > MAX_RESPONSE_BYTES ? content.slice(0, MAX_RESPONSE_BYTES) : content;
+        const contentBytes = new TextEncoder().encode(content);
+        return contentBytes.byteLength > maxResponseBytes ? new TextDecoder().decode(contentBytes.subarray(0, maxResponseBytes)) : content;
       };
       return response;
     } finally {
@@ -920,37 +1007,104 @@ async function auditDomain(targetHostname, fetchFn = globalThis.fetch) {
       notes: [validation.error || "Invalid or unsafe domain target."]
     };
   }
-  const baseUrl = `${validation.url.protocol}//${validation.url.hostname}`;
+  const baseUrl = validation.url.origin;
   let accessible = false;
   let statusCode;
-  const executeAuditFetch = async (url2, timeout = REQUEST_TIMEOUT_MS) => {
+  let lastRequestAt = 0;
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const beforeNetworkRequest = async () => {
     if (requestCount >= MAX_AUDIT_REQUESTS) {
-      throw new Error(`Request budget ceiling reached (${MAX_AUDIT_REQUESTS} requests max)`);
+      throw new Error(`Request budget ceiling reached (${MAX_AUDIT_REQUESTS} network requests max)`);
+    }
+    const waitMs = MIN_REQUEST_INTERVAL_MS - (Date.now() - lastRequestAt);
+    if (lastRequestAt && waitMs > 0) await sleep(waitMs);
+    if (requestCount >= MAX_AUDIT_REQUESTS) {
+      throw new Error(`Request budget ceiling reached (${MAX_AUDIT_REQUESTS} network requests max)`);
     }
     requestCount++;
-    return await safeFetchWithTimeout(url2, fetchFn, AUDIT_FETCH_HEADERS, timeout);
+    lastRequestAt = Date.now();
+  };
+  const executeAuditFetch = async (url2, timeout = REQUEST_TIMEOUT_MS, allowRobotsRedirects = false, maxResponseBytes = MAX_AUDITED_RESPONSE_BYTES) => {
+    const initialUrl = new URL(url2);
+    const followRedirect = allowRobotsRedirects ? () => true : (_fromUrl, toUrl) => {
+      const targetUrl = new URL(toUrl);
+      return targetUrl.origin === initialUrl.origin && isPathAllowed(`${targetUrl.pathname}${targetUrl.search}`);
+    };
+    return await safeFetchWithTimeout(
+      url2,
+      fetchFn,
+      AUDIT_FETCH_HEADERS,
+      timeout,
+      beforeNetworkRequest,
+      followRedirect,
+      maxResponseBytes
+    );
   };
   let aiBotAccess = { gptBot: true, claudeBot: true, perplexityBot: true, googleExtended: true };
   let sitemapUrlFromRobots;
   let digiwebscapeAllowed = true;
   let wildcardBlocksAll = false;
-  try {
-    const robotsRes = await executeAuditFetch(`${baseUrl}/robots.txt`);
+  let isPathAllowed = () => true;
+  const cachedRobots = robotsCache.get(baseUrl);
+  let usedCachedRobots = false;
+  if (cachedRobots && cachedRobots.expiresAt > Date.now()) {
+    const parsed = parseRobotsTxt(cachedRobots.text);
+    aiBotAccess = parsed.permissions;
+    digiwebscapeAllowed = parsed.digiwebscapeAllowed;
+    wildcardBlocksAll = parsed.wildcardBlocksAll;
+    isPathAllowed = parsed.isPathAllowed;
+    if (parsed.sitemaps.length > 0) {
+      sitemapUrlFromRobots = parsed.sitemaps[0];
+    }
+    usedCachedRobots = true;
+  } else if (cachedRobots) {
+    robotsCache.delete(baseUrl);
+  }
+  if (!usedCachedRobots) try {
+    const robotsRes = await executeAuditFetch(`${baseUrl}/robots.txt`, REQUEST_TIMEOUT_MS, true, MAX_ROBOTS_BYTES);
     if (robotsRes.ok) {
       try {
         const text = await robotsRes.text();
+        robotsCache.set(baseUrl, {
+          expiresAt: Date.now() + ROBOTS_CACHE_TTL_MS,
+          text
+        });
         const parsed = parseRobotsTxt(text);
         aiBotAccess = parsed.permissions;
         digiwebscapeAllowed = parsed.digiwebscapeAllowed;
         wildcardBlocksAll = parsed.wildcardBlocksAll;
+        isPathAllowed = parsed.isPathAllowed;
         if (parsed.sitemaps.length > 0) {
           sitemapUrlFromRobots = parsed.sitemaps[0];
         }
       } catch {
-        notes.push("Could not parse robots.txt (default open permissions assumed).");
+        notes.push("Audit halted: robots.txt could not be parsed safely.");
+        return {
+          domain: validation.url.hostname,
+          accessible: false,
+          aiBotAccess,
+          hasSitemap: false,
+          hasJsonLd: false,
+          detectedSchemaTypes: [],
+          auditPausedByRobots: true,
+          notes
+        };
       }
+    } else if (robotsRes.status >= 500) {
+      notes.push(`Audit halted: /robots.txt returned HTTP ${robotsRes.status}. Per RFC 9309, crawling is paused when robots.txt is unavailable due to server error.`);
+      return {
+        domain: validation.url.hostname,
+        accessible: false,
+        statusCode: robotsRes.status,
+        aiBotAccess,
+        hasSitemap: false,
+        hasJsonLd: false,
+        detectedSchemaTypes: [],
+        auditPausedByRobots: true,
+        notes
+      };
     } else {
-      notes.push("No robots.txt found (default open permissions assumed).");
+      notes.push(`No robots.txt found (HTTP ${robotsRes.status}; default open permissions assumed).`);
     }
   } catch (err) {
     if (err instanceof CrawlerRateLimitError) {
@@ -965,7 +1119,17 @@ async function auditDomain(targetHostname, fetchFn = globalThis.fetch) {
         notes
       };
     }
-    notes.push("Could not fetch robots.txt (default open permissions assumed).");
+    notes.push("Audit halted: Could not fetch /robots.txt due to network error. Per RFC 9309, crawling is paused when robots.txt cannot be verified.");
+    return {
+      domain: validation.url.hostname,
+      accessible: false,
+      aiBotAccess,
+      hasSitemap: false,
+      hasJsonLd: false,
+      detectedSchemaTypes: [],
+      auditPausedByRobots: true,
+      notes
+    };
   }
   if (!digiwebscapeAllowed) {
     notes.push("Audit paused: Target domain explicitly requested no crawl via DigiWebscapeAudit directive in robots.txt.");
@@ -988,41 +1152,55 @@ async function auditDomain(targetHostname, fetchFn = globalThis.fetch) {
   let detectedSchemaTypes = [];
   let hasJsonLd = false;
   try {
-    const homeRes = await executeAuditFetch(baseUrl);
-    statusCode = homeRes.status;
-    if (homeRes.ok || homeRes.status >= 200 && homeRes.status < 400) {
-      accessible = true;
-      try {
-        const html = await homeRes.text();
-        const schemaOutput = parseAndAuditSchema(html);
-        hasJsonLd = schemaOutput.hasJsonLd;
-        detectedSchemaTypes = schemaOutput.detectedTypes;
-        schemaAudit = {
-          hasJsonLd: schemaOutput.hasJsonLd,
-          detectedTypes: schemaOutput.detectedTypes,
-          missingRecommendedTypes: schemaOutput.missingRecommendedTypes,
-          organizationValid: schemaOutput.organizationValid,
-          productValid: schemaOutput.productValid,
-          hasFaq: schemaOutput.hasFaq,
-          syntaxErrorsCount: schemaOutput.syntaxErrorsCount
-        };
-        if (!schemaOutput.organizationValid) {
-          notes.push("Missing or incomplete Organization schema. Adding valid Organization JSON-LD with sameAs social profiles significantly enhances AI knowledge graph grounding.");
-        } else if (!schemaOutput.organizationDetails.hasSameAs) {
-          notes.push("Organization schema is missing sameAs profile links. Adding Wikipedia, LinkedIn, or official social profiles improves AI citation confidence.");
-        }
-        if (schemaOutput.syntaxErrorsCount > 0) {
-          notes.push(`Detected ${schemaOutput.syntaxErrorsCount} JSON-LD block(s) with invalid syntax.`);
-        }
-      } catch (err) {
-        notes.push(`Notice: Schema parsing encountered an error: ${err instanceof Error ? err.message : String(err)}`);
-      }
+    if (!isPathAllowed("/")) {
+      notes.push("Skipped homepage (/): disallowed by robots.txt.");
     } else {
-      notes.push(`Homepage returned status code: ${homeRes.status}`);
+      const homeRes = await executeAuditFetch(baseUrl);
+      statusCode = homeRes.status;
+      if (homeRes.ok || homeRes.status >= 200 && homeRes.status < 400) {
+        accessible = true;
+        try {
+          const html = await homeRes.text();
+          const schemaOutput = parseAndAuditSchema(html);
+          hasJsonLd = schemaOutput.hasJsonLd;
+          detectedSchemaTypes = schemaOutput.detectedTypes;
+          schemaAudit = {
+            hasJsonLd: schemaOutput.hasJsonLd,
+            detectedTypes: schemaOutput.detectedTypes,
+            missingRecommendedTypes: schemaOutput.missingRecommendedTypes,
+            organizationValid: schemaOutput.organizationValid,
+            productValid: schemaOutput.productValid,
+            hasFaq: schemaOutput.hasFaq,
+            syntaxErrorsCount: schemaOutput.syntaxErrorsCount
+          };
+          if (!schemaOutput.organizationValid) {
+            notes.push("Missing or incomplete Organization schema. Adding valid Organization JSON-LD with sameAs social profiles significantly enhances AI knowledge graph grounding.");
+          } else if (!schemaOutput.organizationDetails.hasSameAs) {
+            notes.push("Organization schema is missing sameAs profile links. Adding Wikipedia, LinkedIn, or official social profiles improves AI citation confidence.");
+          }
+          if (schemaOutput.syntaxErrorsCount > 0) {
+            notes.push(`Detected ${schemaOutput.syntaxErrorsCount} JSON-LD block(s) with invalid syntax.`);
+          }
+        } catch (err) {
+          notes.push(`Notice: Schema parsing encountered an error: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      } else {
+        notes.push(`Homepage returned status code: ${homeRes.status}`);
+      }
     }
   } catch (err) {
     if (err instanceof CrawlerRateLimitError) {
       notes.push(`Audit halted: Target server issued HTTP ${err.status} rate-limiting on homepage.${err.retryAfter ? ` (Retry-After: ${err.retryAfter})` : ""}`);
+      return {
+        domain: validation.url.hostname,
+        accessible,
+        statusCode,
+        aiBotAccess,
+        hasSitemap: false,
+        hasJsonLd: false,
+        detectedSchemaTypes,
+        notes
+      };
     } else {
       const raw = err instanceof Error ? err.message : String(err);
       if (raw.includes("internal error") || raw.includes("fetch failed") || raw.includes("ECONNREFUSED")) {
@@ -1037,33 +1215,62 @@ async function auditDomain(targetHostname, fetchFn = globalThis.fetch) {
   let discoveredUrlsCount = 0;
   let llmsTxtAudit;
   let shouldProbeFullVersion = false;
-  const [sitemapSettled, llmsSettled] = await Promise.allSettled([
-    executeAuditFetch(sitemapUrl),
-    executeAuditFetch(`${baseUrl}/llms.txt`)
-  ]);
-  if (sitemapSettled.status === "fulfilled") {
-    const sitemapRes = sitemapSettled.value;
-    if (sitemapRes.ok) {
-      try {
+  const sitemapPath = (() => {
+    try {
+      const parsed = new URL(sitemapUrl);
+      return `${parsed.pathname}${parsed.search}`;
+    } catch {
+      return "/sitemap.xml";
+    }
+  })();
+  const parsedSitemapUrl = (() => {
+    try {
+      return new URL(sitemapUrl);
+    } catch {
+      return null;
+    }
+  })();
+  const sitemapAllowed = Boolean(
+    parsedSitemapUrl && parsedSitemapUrl.origin === baseUrl && isPathAllowed(sitemapPath)
+  );
+  const llmsAllowed = isPathAllowed("/llms.txt");
+  if (sitemapUrlFromRobots && !sitemapAllowed) {
+    notes.push("Skipped the declared sitemap because it is outside this audit origin or disallowed by robots.txt.");
+  } else if (sitemapAllowed) {
+    try {
+      const sitemapRes = await executeAuditFetch(sitemapUrl);
+      if (sitemapRes.ok) {
         const xml = await sitemapRes.text();
         const parsed = parseSitemapXml(xml);
-        if (parsed.totalFound > 0) {
-          hasSitemap = true;
-          discoveredUrlsCount = parsed.totalFound;
-        }
-      } catch {
+        hasSitemap = parsed.totalFound > 0;
+        discoveredUrlsCount = parsed.totalFound;
+      } else {
+        notes.push(`Sitemap request returned HTTP ${sitemapRes.status}.`);
       }
+    } catch (err) {
+      if (err instanceof CrawlerRateLimitError) {
+        notes.push(`Audit halted: sitemap request received HTTP ${err.status}${err.retryAfter ? ` (Retry-After: ${err.retryAfter})` : ""}.`);
+        return {
+          domain: validation.url.hostname,
+          accessible,
+          statusCode,
+          aiBotAccess,
+          hasSitemap,
+          hasJsonLd,
+          detectedSchemaTypes,
+          schemaAudit,
+          notes
+        };
+      }
+      notes.push(`Sitemap request was not completed: ${err instanceof Error ? err.message : String(err)}`);
     }
   } else {
-    const err = sitemapSettled.reason;
-    if (err instanceof CrawlerRateLimitError) {
-      notes.push(`Notice: /sitemap.xml fetch rate-limited (HTTP ${err.status}).`);
-    }
+    notes.push("Skipped /sitemap.xml because robots.txt disallows that path.");
   }
-  if (llmsSettled.status === "fulfilled") {
-    const llmsRes = llmsSettled.value;
-    if (llmsRes.ok) {
-      try {
+  if (llmsAllowed) {
+    try {
+      const llmsRes = await executeAuditFetch(`${baseUrl}/llms.txt`);
+      if (llmsRes.ok) {
         const rawText = await llmsRes.text();
         const trimmed = rawText.trim();
         const isHtml = trimmed.toLowerCase().startsWith("<!doctype") || trimmed.toLowerCase().startsWith("<html");
@@ -1086,7 +1293,7 @@ async function auditDomain(targetHostname, fetchFn = globalThis.fetch) {
             summary: parsed.summary,
             linkCount: parsed.linkCount,
             status,
-            fileSizeBytes: rawText.length
+            fileSizeBytes: new TextEncoder().encode(rawText).byteLength
           };
           if (parsed.valid) {
             shouldProbeFullVersion = true;
@@ -1094,36 +1301,57 @@ async function auditDomain(targetHostname, fetchFn = globalThis.fetch) {
             notes.push(`Discovered /llms.txt, but it has syntax warnings: ${parsed.issues.join("; ")}`);
           }
         }
-      } catch {
+      } else {
+        llmsTxtAudit = {
+          hasLlmsTxt: false,
+          hasFullVersion: false,
+          linkCount: 0,
+          status: "not_found"
+        };
+        notes.push(`/llms.txt returned HTTP ${llmsRes.status}.`);
+      }
+    } catch (err) {
+      if (err instanceof CrawlerRateLimitError) {
         llmsTxtAudit = {
           hasLlmsTxt: false,
           hasFullVersion: false,
           linkCount: 0,
           status: "error"
         };
+        notes.push(`Audit halted: /llms.txt request received HTTP ${err.status}${err.retryAfter ? ` (Retry-After: ${err.retryAfter})` : ""}.`);
+        return {
+          domain: validation.url.hostname,
+          accessible,
+          statusCode,
+          aiBotAccess,
+          hasSitemap,
+          sitemapUrl: hasSitemap ? sitemapUrl : void 0,
+          discoveredUrlsCount: hasSitemap ? discoveredUrlsCount : void 0,
+          hasJsonLd,
+          detectedSchemaTypes,
+          llmsTxt: llmsTxtAudit,
+          schemaAudit,
+          notes
+        };
       }
-    } else {
       llmsTxtAudit = {
         hasLlmsTxt: false,
         hasFullVersion: false,
         linkCount: 0,
-        status: "not_found"
+        status: "error"
       };
-      notes.push("No /llms.txt standard discovered. Providing an llms.txt standard allows AI search models (Claude, Perplexity) to accurately parse your brand documentation.");
+      notes.push(`/llms.txt request was not completed: ${err instanceof Error ? err.message : String(err)}`);
     }
   } else {
-    const err = llmsSettled.reason;
-    if (err instanceof CrawlerRateLimitError) {
-      notes.push(`Notice: /llms.txt fetch rate-limited (HTTP ${err.status}).`);
-    }
     llmsTxtAudit = {
       hasLlmsTxt: false,
       hasFullVersion: false,
       linkCount: 0,
       status: "not_found"
     };
+    notes.push("Skipped /llms.txt because robots.txt disallows that path.");
   }
-  if (shouldProbeFullVersion && llmsTxtAudit && requestCount < MAX_AUDIT_REQUESTS) {
+  if (shouldProbeFullVersion && llmsTxtAudit && requestCount < MAX_AUDIT_REQUESTS && isPathAllowed("/llms-full.txt")) {
     try {
       const fullRes = await executeAuditFetch(`${baseUrl}/llms-full.txt`, 3e3);
       if (fullRes.ok) {
@@ -1132,13 +1360,39 @@ async function auditDomain(targetHostname, fetchFn = globalThis.fetch) {
         if (!isHtml && fullRaw.trim().length > 0) {
           llmsTxtAudit.hasFullVersion = true;
           llmsTxtAudit.fullVersionUrl = `${baseUrl}/llms-full.txt`;
+        } else {
+          notes.push("/llms-full.txt returned HTML or an empty response.");
         }
+      } else {
+        notes.push(`/llms-full.txt returned HTTP ${fullRes.status}.`);
       }
-    } catch {
+    } catch (err) {
+      if (err instanceof CrawlerRateLimitError) {
+        notes.push(`Audit halted: /llms-full.txt request received HTTP ${err.status}${err.retryAfter ? ` (Retry-After: ${err.retryAfter})` : ""}.`);
+        return {
+          domain: validation.url.hostname,
+          accessible,
+          statusCode,
+          aiBotAccess,
+          hasSitemap,
+          sitemapUrl: hasSitemap ? sitemapUrl : void 0,
+          discoveredUrlsCount: hasSitemap ? discoveredUrlsCount : void 0,
+          hasJsonLd,
+          detectedSchemaTypes,
+          llmsTxt: llmsTxtAudit,
+          schemaAudit,
+          notes
+        };
+      }
+      notes.push(`/llms-full.txt request was not completed: ${err instanceof Error ? err.message : String(err)}`);
     }
     if (llmsTxtAudit.hasLlmsTxt && !llmsTxtAudit.hasFullVersion) {
-      notes.push("Discovered /llms.txt, but /llms-full.txt was not found. Adding a full context file enables deeper LLM reasoning.");
+      notes.push("Discovered /llms.txt, but /llms-full.txt was not available.");
     }
+  } else if (shouldProbeFullVersion && requestCount >= MAX_AUDIT_REQUESTS) {
+    notes.push(`Stopped after reaching the ${MAX_AUDIT_REQUESTS}-request audit limit.`);
+  } else if (shouldProbeFullVersion && !isPathAllowed("/llms-full.txt")) {
+    notes.push("Skipped /llms-full.txt because robots.txt disallows that path.");
   }
   return {
     domain: validation.url.hostname,
@@ -20902,6 +21156,7 @@ var SignupSchema = external_exports.object({
   name: external_exports.string().trim().min(2, "Name must be at least 2 characters").max(100, "Name cannot exceed 100 characters"),
   email: EmailSchema,
   password: PasswordSchema,
+  country_code: external_exports.string().regex(/^[A-Za-z]{2}$/, "Select a valid country or region").optional(),
   claim_slug: SlugSchema.optional()
 });
 var LoginSchema = external_exports.object({
