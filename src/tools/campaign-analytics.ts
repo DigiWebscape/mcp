@@ -42,6 +42,13 @@ export const campaignAnalyticsDefinition: McpToolDefinition = {
   }
 };
 
+export const campaignTelemetryDefinition: McpToolDefinition = {
+  ...campaignAnalyticsDefinition,
+  name: 'get_campaign_telemetry',
+  description:
+    'Retrieve zero-PII campaign telemetry, conversion rollups, and channel attribution for a workspace project.'
+};
+
 export const campaignAnalyticsHandler: McpToolHandler = async (args, context): Promise<McpToolResult> => {
   const projectId = String(args.project_id || context.projectId || '').trim();
   if (!projectId) {

@@ -10,7 +10,8 @@ import type {
   JsonRpcResponse,
   McpExecutionContext,
   McpResourceDefinition,
-  McpServerInfo
+  McpServerInfo,
+  McpToolHandler
 } from './types.js';
 import { CANONICAL_MCP_TOOLS, type RegisteredTool } from './tools/index.js';
 
@@ -20,6 +21,8 @@ export interface McpServerOptions {
   organizationId?: string;
   projectId?: string;
   fetchFn?: typeof fetch;
+  /** Replaces the default handler of the named tools, for hosts that run them in-process. */
+  toolHandlers?: Record<string, McpToolHandler>;
 }
 
 export class DigiWebscapeMcpServer {
@@ -39,7 +42,8 @@ export class DigiWebscapeMcpServer {
 
     // Register canonical tools
     for (const tool of CANONICAL_MCP_TOOLS) {
-      this.tools.set(tool.definition.name, tool);
+      const handler = options.toolHandlers?.[tool.definition.name] ?? tool.handler;
+      this.tools.set(tool.definition.name, { ...tool, handler });
     }
 
     // Register canonical resources

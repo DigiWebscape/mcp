@@ -70,6 +70,8 @@ DIGIWEBSCAPE_API_KEY="dw_mcp_live_..." npx -y @digiwebscape/mcp
 | **`analyze_content_aeo`** | Evaluates text or URL content for Answer Engine Optimization (AEO) token density and clarity. | `content`, `url` |
 | **`atp_product_query`** | Queries Agent Transaction Protocol (ATP/1.0) catalogs and pricing for machine purchasing. | `query`, `category` |
 
+`audit_visibility` and `analyze_content_aeo` run on the hosted DigiWebscape gateway. They require `DIGIWEBSCAPE_API_KEY` with MCP access on an active paid workspace, and send the arguments you provide (including any `content`) to the gateway for analysis.
+
 ---
 
 ## 📚 Available MCP Resources
