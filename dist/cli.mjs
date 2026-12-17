@@ -10,6 +10,564 @@ import { pathToFileURL } from "node:url";
 // ../config/src/constants.ts
 var APP_VERSION = "0.17.0";
 
+// ../config/src/plans.ts
+var PLAN_DEFINITIONS = {
+  // Free Tier (beamup.page Creator Baseline)
+  free: {
+    name: "Free",
+    category: "platform",
+    monthlyPriceUSD: 0,
+    annualMonthlyPriceUSD: 0,
+    badge: "Free Forever",
+    integrationsEnabled: false,
+    dataExportEnabled: false,
+    whitelabelEnabled: false,
+    storageGB: 10 / 1024,
+    // 10 MB
+    customDomains: 0,
+    formsEnabled: true,
+    bookingEnabled: false,
+    atpLiveCheckoutEnabled: false,
+    automatedSweepsEnabled: false,
+    mcpEnabled: false,
+    highConcurrencyMcp: false,
+    benchmarkingApi: false,
+    dedicatedWebhooks: false,
+    aiVisibility: {
+      projects: 1,
+      monthlyChecks: 0,
+      promptsPerProject: 2,
+      competitorsPerProject: 3
+    },
+    privateInsight: {
+      sites: 1,
+      monthlyPageviews: 1e4,
+      retentionDays: 7
+    },
+    studio: {
+      projects: 1,
+      monthlyGenerations: 10
+    },
+    commerce: {
+      skus: 0,
+      monthlyAudits: 0
+    }
+  },
+  // On-demand 7-Day Evaluation Pass
+  free_trial: {
+    name: "7-Day Evaluation Pass",
+    category: "platform",
+    monthlyPriceUSD: 0,
+    annualMonthlyPriceUSD: 0,
+    trialDays: 7,
+    badge: "7-Day Evaluation Pass",
+    integrationsEnabled: false,
+    dataExportEnabled: false,
+    whitelabelEnabled: false,
+    storageGB: 10 / 1024,
+    // 10 MB Evaluation Cap
+    customDomains: 0,
+    formsEnabled: false,
+    bookingEnabled: false,
+    atpLiveCheckoutEnabled: false,
+    automatedSweepsEnabled: false,
+    mcpEnabled: false,
+    highConcurrencyMcp: false,
+    benchmarkingApi: false,
+    dedicatedWebhooks: false,
+    aiVisibility: {
+      projects: 3,
+      monthlyChecks: 10,
+      promptsPerProject: 2,
+      competitorsPerProject: 3
+    },
+    privateInsight: {
+      sites: 1,
+      monthlyPageviews: 1e3,
+      retentionDays: 7
+    },
+    studio: {
+      projects: 1,
+      monthlyGenerations: 10
+    },
+    commerce: {
+      skus: 0,
+      monthlyAudits: 0
+    }
+  },
+  // 1. Unified Platform: Launch ($29/mo or $23/mo yearly)
+  starter: {
+    name: "Launch",
+    category: "platform",
+    monthlyPriceUSD: 29,
+    annualMonthlyPriceUSD: 23,
+    badge: "Solo & Indie",
+    integrationsEnabled: true,
+    dataExportEnabled: true,
+    whitelabelEnabled: true,
+    storageGB: 5,
+    customDomains: 1,
+    formsEnabled: true,
+    bookingEnabled: true,
+    atpLiveCheckoutEnabled: true,
+    automatedSweepsEnabled: true,
+    mcpEnabled: false,
+    highConcurrencyMcp: false,
+    benchmarkingApi: false,
+    dedicatedWebhooks: false,
+    aiVisibility: {
+      projects: 3,
+      monthlyChecks: 1e3,
+      promptsPerProject: 50,
+      competitorsPerProject: 5
+    },
+    privateInsight: {
+      sites: 3,
+      monthlyPageviews: 1e5,
+      retentionDays: 90
+    },
+    studio: {
+      projects: 3,
+      monthlyGenerations: 500
+    },
+    commerce: {
+      skus: 250,
+      monthlyAudits: 500
+    }
+  },
+  // 2. Unified Platform: Pro ($79/mo or $63/mo yearly)
+  growth: {
+    name: "Pro",
+    category: "platform",
+    monthlyPriceUSD: 79,
+    annualMonthlyPriceUSD: 63,
+    badge: "Most Popular",
+    integrationsEnabled: true,
+    dataExportEnabled: true,
+    whitelabelEnabled: true,
+    storageGB: 25,
+    customDomains: 5,
+    formsEnabled: true,
+    bookingEnabled: true,
+    atpLiveCheckoutEnabled: true,
+    automatedSweepsEnabled: true,
+    mcpEnabled: true,
+    highConcurrencyMcp: false,
+    benchmarkingApi: false,
+    dedicatedWebhooks: false,
+    aiVisibility: {
+      projects: 10,
+      monthlyChecks: 4e3,
+      promptsPerProject: 200,
+      competitorsPerProject: 10
+    },
+    privateInsight: {
+      sites: 10,
+      monthlyPageviews: 1e6,
+      retentionDays: 365
+    },
+    studio: {
+      projects: 10,
+      monthlyGenerations: 2e3
+    },
+    commerce: {
+      skus: 2500,
+      monthlyAudits: 2500
+    }
+  },
+  // 3. Unified Platform: Scale ($249/mo or $199/mo yearly)
+  agency: {
+    name: "Scale",
+    category: "platform",
+    monthlyPriceUSD: 249,
+    annualMonthlyPriceUSD: 199,
+    badge: "Agencies & Teams",
+    integrationsEnabled: true,
+    dataExportEnabled: true,
+    whitelabelEnabled: true,
+    storageGB: 100,
+    customDomains: 25,
+    formsEnabled: true,
+    bookingEnabled: true,
+    atpLiveCheckoutEnabled: true,
+    automatedSweepsEnabled: true,
+    mcpEnabled: true,
+    highConcurrencyMcp: true,
+    benchmarkingApi: true,
+    dedicatedWebhooks: true,
+    aiVisibility: {
+      projects: 50,
+      monthlyChecks: 12e3,
+      promptsPerProject: 1e3,
+      competitorsPerProject: 25
+    },
+    privateInsight: {
+      sites: 50,
+      monthlyPageviews: 1e7,
+      retentionDays: 730
+    },
+    studio: {
+      projects: 50,
+      monthlyGenerations: 1e4
+    },
+    commerce: {
+      skus: 15e3,
+      monthlyAudits: 1e4
+    }
+  },
+  // 2. Modular: AI Visibility (GEO Intelligence) Only
+  ai_starter: {
+    name: "Visibility Starter",
+    category: "ai_visibility",
+    monthlyPriceUSD: 19,
+    annualMonthlyPriceUSD: 15,
+    integrationsEnabled: true,
+    dataExportEnabled: true,
+    aiVisibility: {
+      projects: 3,
+      monthlyChecks: 1e3,
+      promptsPerProject: 50,
+      competitorsPerProject: 5
+    },
+    privateInsight: {
+      sites: 0,
+      monthlyPageviews: 0,
+      retentionDays: 0
+    }
+  },
+  ai_growth: {
+    name: "Visibility Growth",
+    category: "ai_visibility",
+    monthlyPriceUSD: 59,
+    annualMonthlyPriceUSD: 49,
+    badge: "Popular",
+    integrationsEnabled: true,
+    dataExportEnabled: true,
+    aiVisibility: {
+      projects: 10,
+      monthlyChecks: 4e3,
+      promptsPerProject: 200,
+      competitorsPerProject: 10
+    },
+    privateInsight: {
+      sites: 0,
+      monthlyPageviews: 0,
+      retentionDays: 0
+    }
+  },
+  ai_agency: {
+    name: "Visibility Agency",
+    category: "ai_visibility",
+    monthlyPriceUSD: 179,
+    annualMonthlyPriceUSD: 149,
+    integrationsEnabled: true,
+    dataExportEnabled: true,
+    aiVisibility: {
+      projects: 50,
+      monthlyChecks: 12e3,
+      promptsPerProject: 1e3,
+      competitorsPerProject: 25
+    },
+    privateInsight: {
+      sites: 0,
+      monthlyPageviews: 0,
+      retentionDays: 0
+    }
+  },
+  // 3. Modular: Private Insights (Cookieless Analytics) Only
+  insight_starter: {
+    name: "Insights Starter",
+    category: "private_insight",
+    monthlyPriceUSD: 7,
+    annualMonthlyPriceUSD: 5,
+    integrationsEnabled: true,
+    dataExportEnabled: true,
+    aiVisibility: {
+      projects: 0,
+      monthlyChecks: 0,
+      promptsPerProject: 0
+    },
+    privateInsight: {
+      sites: 2,
+      monthlyPageviews: 1e5,
+      retentionDays: 90
+    }
+  },
+  insight_growth: {
+    name: "Insights Growth",
+    category: "private_insight",
+    monthlyPriceUSD: 19,
+    annualMonthlyPriceUSD: 15,
+    badge: "Popular",
+    integrationsEnabled: true,
+    dataExportEnabled: true,
+    aiVisibility: {
+      projects: 0,
+      monthlyChecks: 0,
+      promptsPerProject: 0
+    },
+    privateInsight: {
+      sites: 10,
+      monthlyPageviews: 1e6,
+      retentionDays: 365
+    }
+  },
+  insight_agency: {
+    name: "Insights Agency",
+    category: "private_insight",
+    monthlyPriceUSD: 49,
+    annualMonthlyPriceUSD: 39,
+    integrationsEnabled: true,
+    dataExportEnabled: true,
+    aiVisibility: {
+      projects: 0,
+      monthlyChecks: 0,
+      promptsPerProject: 0
+    },
+    privateInsight: {
+      sites: 50,
+      monthlyPageviews: 1e7,
+      retentionDays: 730
+    }
+  },
+  // 4. Modular: Content Architecture Studio Only
+  studio_starter: {
+    name: "Studio Starter",
+    category: "studio",
+    monthlyPriceUSD: 14,
+    annualMonthlyPriceUSD: 11,
+    integrationsEnabled: true,
+    dataExportEnabled: true,
+    aiVisibility: {
+      projects: 3,
+      monthlyChecks: 500,
+      promptsPerProject: 25
+    },
+    privateInsight: {
+      sites: 0,
+      monthlyPageviews: 0,
+      retentionDays: 0
+    },
+    studio: {
+      projects: 3,
+      monthlyGenerations: 500
+    }
+  },
+  studio_growth: {
+    name: "Studio Growth",
+    category: "studio",
+    monthlyPriceUSD: 39,
+    annualMonthlyPriceUSD: 31,
+    badge: "Popular",
+    integrationsEnabled: true,
+    dataExportEnabled: true,
+    aiVisibility: {
+      projects: 10,
+      monthlyChecks: 2e3,
+      promptsPerProject: 100
+    },
+    privateInsight: {
+      sites: 0,
+      monthlyPageviews: 0,
+      retentionDays: 0
+    },
+    studio: {
+      projects: 10,
+      monthlyGenerations: 2e3
+    }
+  },
+  studio_agency: {
+    name: "Studio Agency",
+    category: "studio",
+    monthlyPriceUSD: 119,
+    annualMonthlyPriceUSD: 95,
+    integrationsEnabled: true,
+    dataExportEnabled: true,
+    aiVisibility: {
+      projects: 50,
+      monthlyChecks: 6e3,
+      promptsPerProject: 500
+    },
+    privateInsight: {
+      sites: 0,
+      monthlyPageviews: 0,
+      retentionDays: 0
+    },
+    studio: {
+      projects: 50,
+      monthlyGenerations: 6e3
+    }
+  },
+  // 5. Modular: Agentic Commerce Fabric Only
+  commerce_starter: {
+    name: "Commerce Starter",
+    category: "commerce",
+    monthlyPriceUSD: 19,
+    annualMonthlyPriceUSD: 15,
+    integrationsEnabled: true,
+    dataExportEnabled: true,
+    aiVisibility: {
+      projects: 3,
+      monthlyChecks: 500,
+      promptsPerProject: 25
+    },
+    privateInsight: {
+      sites: 0,
+      monthlyPageviews: 0,
+      retentionDays: 0
+    },
+    commerce: {
+      skus: 250,
+      monthlyAudits: 500
+    }
+  },
+  commerce_growth: {
+    name: "Commerce Growth",
+    category: "commerce",
+    monthlyPriceUSD: 59,
+    annualMonthlyPriceUSD: 49,
+    badge: "Popular",
+    integrationsEnabled: true,
+    dataExportEnabled: true,
+    aiVisibility: {
+      projects: 10,
+      monthlyChecks: 2500,
+      promptsPerProject: 100
+    },
+    privateInsight: {
+      sites: 0,
+      monthlyPageviews: 0,
+      retentionDays: 0
+    },
+    commerce: {
+      skus: 2500,
+      monthlyAudits: 2500
+    }
+  },
+  commerce_agency: {
+    name: "Commerce Agency",
+    category: "commerce",
+    monthlyPriceUSD: 149,
+    annualMonthlyPriceUSD: 119,
+    integrationsEnabled: true,
+    dataExportEnabled: true,
+    aiVisibility: {
+      projects: 50,
+      monthlyChecks: 8e3,
+      promptsPerProject: 500
+    },
+    privateInsight: {
+      sites: 0,
+      monthlyPageviews: 0,
+      retentionDays: 0
+    },
+    commerce: {
+      skus: 15e3,
+      monthlyAudits: 8e3
+    }
+  },
+  // 4. Headless Machine Workspaces (MCP Gateway & Autonomous Agent APIs)
+  agent_starter: {
+    name: "Agent Starter",
+    category: "agent",
+    monthlyPriceUSD: 49,
+    annualMonthlyPriceUSD: 39,
+    badge: "Agent API",
+    integrationsEnabled: true,
+    dataExportEnabled: true,
+    storageGB: 5,
+    customDomains: 1,
+    formsEnabled: true,
+    bookingEnabled: true,
+    atpLiveCheckoutEnabled: true,
+    automatedSweepsEnabled: false,
+    aiVisibility: {
+      projects: 5,
+      monthlyChecks: 2500,
+      promptsPerProject: 100
+    },
+    privateInsight: {
+      sites: 5,
+      monthlyPageviews: 25e4,
+      retentionDays: 90
+    },
+    studio: {
+      projects: 5,
+      monthlyGenerations: 1e3
+    },
+    commerce: {
+      skus: 500,
+      monthlyAudits: 1e3
+    }
+  },
+  agent_growth: {
+    name: "Agent Growth",
+    category: "agent",
+    monthlyPriceUSD: 99,
+    annualMonthlyPriceUSD: 79,
+    badge: "Most Popular",
+    integrationsEnabled: true,
+    dataExportEnabled: true,
+    storageGB: 25,
+    customDomains: 5,
+    formsEnabled: true,
+    bookingEnabled: true,
+    atpLiveCheckoutEnabled: true,
+    automatedSweepsEnabled: true,
+    aiVisibility: {
+      projects: 15,
+      monthlyChecks: 8e3,
+      promptsPerProject: 300
+    },
+    privateInsight: {
+      sites: 15,
+      monthlyPageviews: 2e6,
+      retentionDays: 365
+    },
+    studio: {
+      projects: 15,
+      monthlyGenerations: 4e3
+    },
+    commerce: {
+      skus: 5e3,
+      monthlyAudits: 4e3
+    }
+  },
+  agent_agency: {
+    name: "Agent Agency",
+    category: "agent",
+    monthlyPriceUSD: 299,
+    annualMonthlyPriceUSD: 239,
+    badge: "Agent Scale",
+    integrationsEnabled: true,
+    dataExportEnabled: true,
+    storageGB: 100,
+    customDomains: 25,
+    formsEnabled: true,
+    bookingEnabled: true,
+    atpLiveCheckoutEnabled: true,
+    automatedSweepsEnabled: true,
+    aiVisibility: {
+      projects: 50,
+      monthlyChecks: 25e3,
+      promptsPerProject: 1e3
+    },
+    privateInsight: {
+      sites: 50,
+      monthlyPageviews: 1e7,
+      retentionDays: 730
+    },
+    studio: {
+      projects: 50,
+      monthlyGenerations: 1e4
+    },
+    commerce: {
+      skus: 15e3,
+      monthlyAudits: 1e4
+    }
+  }
+};
+
 // ../config/src/features.ts
 var FEATURE_DEFINITIONS = [
   {
@@ -21633,6 +22191,20 @@ var ApiClient = class {
       method: "POST",
       body: JSON.stringify(payload)
     });
+  }
+  async listStudioMediaAssets(orgId) {
+    const targetOrg = orgId || this.activeOrganizationId;
+    const query = targetOrg ? `?tenantId=${encodeURIComponent(targetOrg)}` : "";
+    const res = await this.request(`/v1/studio/assets${query}`, { method: "GET" });
+    return res.data;
+  }
+  /** Fails with ASSET_IN_USE while a published site shows the file, unless `force` is set. */
+  async deleteStudioMediaAsset(hash2, options) {
+    const query = new URLSearchParams();
+    const targetOrg = options?.orgId || this.activeOrganizationId;
+    if (targetOrg) query.set("tenantId", targetOrg);
+    if (options?.force) query.set("force", "true");
+    await this.request(`/v1/studio/assets/${encodeURIComponent(hash2)}?${query.toString()}`, { method: "DELETE" });
   }
   async listStudioTemplates(params) {
     const query = new URLSearchParams();
