@@ -1,0 +1,70 @@
+name: Publish to npm
+
+# Publishes through npm trusted publishing: npm checks this repository and this
+# file name, then issues a short-lived credential. No npm token is stored here.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # Lets npm verify this workflow
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+
+      - name: Check the version
+        id: pkg
+        run: |
+          NAME=$(node -p "require('./package.json').name")
+          VERSION=$(node -p "require('./package.json').version")
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package version $VERSION."
+            exit 1
+          fi
+          STATUS=$(curl -s -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/$NAME/$VERSION")
+          case "$STATUS" in
+            404) echo "$NAME@$VERSION is not on npm yet." ;;
+            200) echo "::error::$NAME@$VERSION is already on npm. Raise the version first."; exit 1 ;;
+            *) echo "::error::Could not check npm for $NAME@$VERSION (HTTP $STATUS)."; exit 1 ;;
+          esac
+
+      - name: Pack
+        run: |
+          mkdir -p "$RUNNER_TEMP/pack"
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/pack"
+          mv "$RUNNER_TEMP"/pack/*.tgz "$RUNNER_TEMP/package.tgz"
+
+      - name: Install the packed file in an empty project and load it
+        env:
+          NAME: ${{ steps.pkg.outputs.name }}
+        run: |
+          mkdir "$RUNNER_TEMP/consumer"
+          cd "$RUNNER_TEMP/consumer"
+          npm init -y > /dev/null
+          npm install --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP/package.tgz"
+          timeout 60 node --input-type=module -e "await import(process.env.NAME)" < /dev/null
+
+      - name: Publish
+        run: npm publish "$RUNNER_TEMP/package.tgz" --access public --ignore-scripts
