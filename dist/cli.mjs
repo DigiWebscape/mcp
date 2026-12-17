@@ -21667,95 +21667,11 @@ var verifySchemaGraphDefinition = {
     required: ["url"]
   }
 };
-var verifySchemaGraphHandler = async (args) => {
-  let targetUrl = String(args.url || "").trim();
-  if (!targetUrl) {
-    return {
-      content: [{ type: "text", text: JSON.stringify({ error: "url parameter is required" }, null, 2) }],
-      isError: true
-    };
+var verifySchemaGraphHandler = async (args, context) => {
+  if (!String(args.url || "").trim()) {
+    return errorResult("url parameter is required");
   }
-  if (!targetUrl.startsWith("http://") && !targetUrl.startsWith("https://")) {
-    targetUrl = `https://${targetUrl}`;
-  }
-  try {
-    const parsed = new URL(targetUrl);
-    if (isPrivateOrReservedHost(parsed.hostname)) {
-      return {
-        content: [{ type: "text", text: JSON.stringify({ error: "Target URL points to a reserved or private host" }, null, 2) }],
-        isError: true
-      };
-    }
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8e3);
-    const response = await fetch(targetUrl, {
-      method: "GET",
-      headers: {
-        "User-Agent": "DigiWebscapeAudit/1.0 (+https://digiwebscape.com/bot; bot@digiwebscape.com)",
-        Accept: "text/html,application/xhtml+xml"
-      },
-      signal: controller.signal
-    });
-    clearTimeout(timeout);
-    if (!response.ok) {
-      return {
-        content: [{ type: "text", text: JSON.stringify({ error: `HTTP ${response.status} fetching target URL` }, null, 2) }],
-        isError: true
-      };
-    }
-    const html = await response.text();
-    const jsonLdRegex = /<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
-    const schemas = [];
-    let match;
-    while ((match = jsonLdRegex.exec(html)) !== null) {
-      try {
-        const rawJson = match[1].trim();
-        const parsedJson = JSON.parse(rawJson);
-        if (Array.isArray(parsedJson)) {
-          schemas.push(...parsedJson);
-        } else if (parsedJson && typeof parsedJson === "object") {
-          if (Array.isArray(parsedJson["@graph"])) {
-            schemas.push(...parsedJson["@graph"]);
-          } else {
-            schemas.push(parsedJson);
-          }
-        }
-      } catch {
-      }
-    }
-    const detectedTypes = schemas.map((s) => String(s["@type"] || "Unknown")).filter(Boolean);
-    const hasOrganization = detectedTypes.some((t) => t.toLowerCase() === "organization");
-    const hasWebSite = detectedTypes.some((t) => t.toLowerCase() === "website");
-    const issues = [];
-    if (schemas.length === 0) {
-      issues.push("No JSON-LD structured data graph found on page");
-    }
-    if (!hasOrganization) {
-      issues.push("Missing Schema.org Organization entity (limits corporate entity disambiguation in AI models)");
-    }
-    if (!hasWebSite) {
-      issues.push("Missing Schema.org WebSite entity with SearchAction declaration");
-    }
-    const resultPayload = {
-      target_url: targetUrl,
-      valid: issues.length === 0,
-      graph_count: schemas.length,
-      detected_entities: detectedTypes,
-      compliance_status: schemas.length > 0 ? issues.length === 0 ? "Compliant" : "Needs Optimization" : "Non-Compliant",
-      issues,
-      recommendation: issues.length > 0 ? "Inject canonical Schema.org Organization and WebSite JSON-LD definitions into the document head to ensure external AI answer engines disambiguate brand authority." : "Structured data graph satisfies AI entity disambiguation standards."
-    };
-    return {
-      content: [{ type: "text", text: JSON.stringify(resultPayload, null, 2) }],
-      isError: false
-    };
-  } catch (err) {
-    const error62 = err;
-    return {
-      content: [{ type: "text", text: JSON.stringify({ error: error62.message || "Schema graph verification failed" }, null, 2) }],
-      isError: true
-    };
-  }
+  return callHostedTool(verifySchemaGraphDefinition.name, args, context);
 };
 
 // src/tools/analyze-content-aeo.ts
