@@ -293,6 +293,34 @@ var ApiClient = class {
       method: "GET"
     });
   }
+  async getPolicyHistory() {
+    return this.request("/v1/auth/policies", { method: "GET" });
+  }
+  /** Records agreement to the version the user was shown. Fails with POLICY_CHANGED if a newer one is out. */
+  async acceptPolicies(releaseId) {
+    return this.request("/v1/auth/policies", {
+      method: "POST",
+      body: JSON.stringify({ release_id: releaseId })
+    });
+  }
+  /** What deleting the account would delete, and anything that must be done first. */
+  async getAccountDeletionSummary() {
+    return this.request("/v1/auth/me/delete", { method: "GET" });
+  }
+  /** Permanently deletes the signed-in account and the workspaces only this person uses. */
+  async deleteAccount(input) {
+    return this.request("/v1/auth/me/delete", { method: "POST", body: JSON.stringify(input) });
+  }
+  async getDpaStatus(orgId) {
+    return this.request(`/v1/organizations/${encodeURIComponent(orgId)}/dpa`, { method: "GET" });
+  }
+  /** Records that the signer accepted the current DPA for the workspace. Needs the owner or admin role. */
+  async acceptDpa(orgId, input) {
+    return this.request(`/v1/organizations/${encodeURIComponent(orgId)}/dpa`, {
+      method: "POST",
+      body: JSON.stringify(input)
+    });
+  }
   async updateProfile(input) {
     return this.request("/v1/auth/me", {
       method: "PATCH",
@@ -765,6 +793,19 @@ var ApiClient = class {
       }
     );
     return res.data;
+  }
+  /** Creates or replaces the project's Insights proxy token. The token is returned only this once. */
+  async createInsightsProxyToken(projectId) {
+    const res = await this.request("/v1/insights/proxy-token", {
+      method: "POST",
+      body: JSON.stringify({ project_id: projectId })
+    });
+    return res.data;
+  }
+  async revokeInsightsProxyToken(projectId) {
+    await this.request(`/v1/insights/proxy-token?project_id=${encodeURIComponent(projectId)}`, {
+      method: "DELETE"
+    });
   }
   async deleteAnalyticsData(projectId, confirmDomain) {
     const res = await this.request(
@@ -1293,6 +1334,15 @@ var telemetrySummaryDefinition = {
     required: ["project_id"]
   }
 };
+function durationToSeconds(value) {
+  const match = /^(\d+)m (\d+)s$/.exec(String(value ?? "").trim());
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+}
+function percentToNumber(value) {
+  const text = String(value ?? "").trim();
+  const number = Number.parseFloat(text);
+  return text.endsWith("%") && Number.isFinite(number) ? number : null;
+}
 var telemetrySummaryHandler = async (args, context) => {
   const projectId = String(args.project_id || context.projectId || "").trim();
   if (!projectId) {
@@ -1317,8 +1367,9 @@ var telemetrySummaryHandler = async (args, context) => {
       compliance_guarantee: "GDPR Article 11(2) Stateless Telemetry Exemption",
       unique_visitors: metrics.uniqueVisitors,
       total_pageviews: metrics.totalPageviews,
-      average_session_duration_sec: metrics.avgDuration,
-      bounce_rate_percent: metrics.bounceRate,
+      // Numbers, or null when there is not yet enough data to measure them.
+      average_session_duration_sec: durationToSeconds(metrics.avgDuration),
+      bounce_rate_percent: percentToNumber(metrics.bounceRate),
       top_landing_paths: (metrics.topPages || []).slice(0, 5),
       ai_referral_sources: (metrics.trafficSources || []).slice(0, 5)
     };

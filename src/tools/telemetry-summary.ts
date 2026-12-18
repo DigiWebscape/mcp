@@ -28,6 +28,19 @@ export const telemetrySummaryDefinition: McpToolDefinition = {
   }
 };
 
+/** "1m 05s" -> 65; anything else (such as "—" when not measured) -> null. */
+function durationToSeconds(value: string | undefined): number | null {
+  const match = /^(\d+)m (\d+)s$/.exec(String(value ?? '').trim());
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+}
+
+/** "42.5%" -> 42.5; anything else -> null. */
+function percentToNumber(value: string | undefined): number | null {
+  const text = String(value ?? '').trim();
+  const number = Number.parseFloat(text);
+  return text.endsWith('%') && Number.isFinite(number) ? number : null;
+}
+
 export const telemetrySummaryHandler: McpToolHandler = async (args, context): Promise<McpToolResult> => {
   const projectId = String(args.project_id || context.projectId || '').trim();
   if (!projectId) {
@@ -56,8 +69,9 @@ export const telemetrySummaryHandler: McpToolHandler = async (args, context): Pr
       compliance_guarantee: 'GDPR Article 11(2) Stateless Telemetry Exemption',
       unique_visitors: metrics.uniqueVisitors,
       total_pageviews: metrics.totalPageviews,
-      average_session_duration_sec: metrics.avgDuration,
-      bounce_rate_percent: metrics.bounceRate,
+      // Numbers, or null when there is not yet enough data to measure them.
+      average_session_duration_sec: durationToSeconds(metrics.avgDuration),
+      bounce_rate_percent: percentToNumber(metrics.bounceRate),
       top_landing_paths: (metrics.topPages || []).slice(0, 5),
       ai_referral_sources: (metrics.trafficSources || []).slice(0, 5)
     };
