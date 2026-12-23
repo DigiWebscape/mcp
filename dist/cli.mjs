@@ -84,6 +84,10 @@ var ApiError = class extends Error {
     this.details = details;
     this.name = "ApiError";
   }
+  code;
+  status;
+  requestId;
+  details;
 };
 function findInvalidHealthFields(data) {
   if (typeof data !== "object" || data === null) return ["response"];

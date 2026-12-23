@@ -24,8 +24,8 @@
     "lint": "echo '@digiwebscape/mcp lint ok'"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
-    "esbuild": "^0.25.0"
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2"
   },
   "keywords": [
     "mcp",
